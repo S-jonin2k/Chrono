@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Chrono Pomodoro</title>
+<style>
+  :root{
+    --steel-hi:#e9edf1;
+    --steel-mid:#aab1ba;
+    --steel-lo:#5c626b;
+    --case-shadow:#101215;
+    --dial-black:#0a0a0c;
+    --dial-black-2:#161619;
+    --panda-white:#f2ede1;
+    --ivory:#e7e0cf;
+    --racing-red:#b3202f;
+    --racing-red-dim:#7a1620;
+    --lume:#dcd3b8;
+    --stage-1:#1c1d20;
+    --stage-2:#101113;
+    --focus-glow:#b3202f;
+    --break-glow:#3a7d63;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{
+    margin:0; height:100%;
+    background:
+      radial-gradient(ellipse at 50% 30%, var(--stage-1), var(--stage-2) 70%);
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    display:flex; align-items:center; justify-content:center;
+    overflow:hidden;
+    user-select:none;
+  }
+  #stage{
+    display:flex; flex-direction:column; align-items:center; gap:18px;
+    padding:24px;
+  }
+  .brandline{
+    color:var(--steel-mid);
+    font-size:11px;
+    letter-spacing:5px;
+    font-weight:600;
+    text-transform:uppercase;
+    opacity:.55;
+  }
+  #watchWrap{
+    position:relative;
+    width:min(84vw, 380px);
+    height:min(84vw, 380px);
+    filter: drop-shadow(0 30px 40px rgba(0,0,0,.55)) drop-shadow(0 4px 10px rgba(0,0,0,.4));
+  }
+  svg{ width:100%; height:100%; display:block; overflow:visible; }
+
+  .pusher{
+    position:absolute;
+    right:-13px;
+    width:34px; height:44px;
+    border-radius:8px;
+    background:linear-gradient(135deg, var(--steel-hi), var(--steel-lo) 55%, var(--steel-mid));
+    box-shadow:
+      inset 0 2px 2px rgba(255,255,255,.6),
+      inset 0 -3px 4px rgba(0,0,0,.5),
+      2px 3px 6px rgba(0,0,0,.5);
+    cursor:pointer;
+    transition: transform .08s ease, box-shadow .08s ease;
+    border:1px solid #3a3d42;
+  }
+  .pusher:active, .pusher.pressed{
+    transform: translateX(3px) scale(.96);
+    box-shadow:
+      inset 0 2px 4px rgba(0,0,0,.6),
+      1px 1px 3px rgba(0,0,0,.4);
+  }
+  .pusher.top{ top:26%; }
+  .pusher.bottom{ top:60%; }
+  .pusher-icon{
+    position:absolute; top:50%; left:50%;
+    transform:translate(-50%,-50%);
+    width:12px; height:12px;
+    pointer-events:none;
+  }
+
+  .crown{
+    position:absolute;
+    right:-18px; top:43%;
+    width:20px; height:26px;
+    border-radius:4px;
+    background:repeating-linear-gradient(90deg, var(--steel-lo) 0 2px, var(--steel-hi) 2px 4px);
+    box-shadow: 2px 2px 5px rgba(0,0,0,.5), inset 0 1px 1px rgba(255,255,255,.4);
+    border:1px solid #3a3d42;
+  }
+
+  #readout{
+    display:flex; flex-direction:column; align-items:center; gap:6px;
+    margin-top:2px;
+  }
+  #digitalTime{
+    font-family:'Courier New', monospace;
+    font-size:42px;
+    font-weight:700;
+    letter-spacing:2px;
+    color:var(--panda-white);
+    text-shadow:0 0 18px rgba(242,237,225,.15);
+  }
+  #stateLabel{
+    font-size:12px;
+    letter-spacing:4px;
+    font-weight:700;
+    text-transform:uppercase;
+    padding:4px 14px;
+    border-radius:20px;
+    border:1px solid rgba(255,255,255,.15);
+    transition:all .3s ease;
+  }
+  #stateLabel.focus{ color:var(--racing-red); border-color:rgba(179,32,47,.5); background:rgba(179,32,47,.08);}
+  #stateLabel.break{ color:var(--break-glow); border-color:rgba(58,125,99,.5); background:rgba(58,125,99,.08);}
+  #stateLabel.idle{ color:var(--steel-mid); }
+
+  #controls{
+    display:flex; gap:14px; align-items:center;
+    margin-top:4px;
+  }
+  .ctrlBtn{
+    background:none; border:1px solid rgba(255,255,255,.18);
+    color:var(--steel-hi);
+    font-size:11px; letter-spacing:2px; text-transform:uppercase;
+    padding:9px 18px; border-radius:22px;
+    cursor:pointer;
+    transition: all .15s ease;
+    font-weight:600;
+  }
+  .ctrlBtn:active{ transform:scale(.94); background:rgba(255,255,255,.08); }
+  .ctrlBtn.primary{
+    border-color:var(--racing-red);
+    color:var(--racing-red);
+  }
+  .ctrlBtn.primary.active{
+    background:var(--racing-red);
+    color:#fff;
+  }
+
+  #sessionDots{
+    display:flex; gap:8px; margin-top:2px;
+  }
+  .dot{
+    width:7px; height:7px; border-radius:50%;
+    background:rgba(255,255,255,.15);
+    transition:background .3s ease, box-shadow .3s ease;
+  }
+  .dot.filled{
+    background:var(--racing-red);
+    box-shadow:0 0 6px rgba(179,32,47,.8);
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="brandline">CHRONO · POMODORO</div>
+  <div id="watchWrap">
+    <svg viewBox="0 0 400 400" id="svgRoot">
+      <defs>
+        <radialGradient id="caseGrad" cx="35%" cy="30%" r="75%">
+          <stop offset="0%" stop-color="#f4f6f8"/>
+          <stop offset="35%" stop-color="#c3c9d0"/>
+          <stop offset="70%" stop-color="#8b9199"/>
+          <stop offset="100%" stop-color="#565b62"/>
+        </radialGradient>
+        <radialGradient id="bezelGrad" cx="35%" cy="30%" r="75%">
+          <stop offset="0%" stop-color="#2c2c2e"/>
+          <stop offset="60%" stop-color="#141416"/>
+          <stop offset="100%" stop-color="#000"/>
+        </radialGradient>
+        <radialGradient id="dialGrad" cx="50%" cy="42%" r="65%">
+          <stop offset="0%" stop-color="#202023"/>
+          <stop offset="55%" stop-color="#111113"/>
+          <stop offset="100%" stop-color="#050506"/>
+        </radialGradient>
+        <radialGradient id="subGrad" cx="45%" cy="35%" r="70%">
+          <stop offset="0%" stop-color="#f7f2e6"/>
+          <stop offset="70%" stop-color="#eae3d2"/>
+          <stop offset="100%" stop-color="#d8cfb8"/>
+        </radialGradient>
+        <linearGradient id="handGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f4f2ec"/>
+          <stop offset="100%" stop-color="#cfd0cf"/>
+        </linearGradient>
+        <filter id="softShadow" x="-50%" y="-50%" width="200%" height="200%">
+          <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-color="#000" flood-opacity="0.5"/>
+        </filter>
+      </defs>
+
+      <!-- Outer case -->
+      <circle cx="200" cy="200" r="196" fill="url(#caseGrad)"/>
+      <circle cx="200" cy="200" r="196" fill="none" stroke="#3d4045" stroke-width="1"/>
+
+      <!-- Bezel (tachymeter-style ring) -->
+      <circle cx="200" cy="200" r="178" fill="url(#bezelGrad)"/>
+      <g id="bezelTicks"></g>
+      <g id="bezelNumerals"></g>
+
+      <!-- Dial -->
+      <circle cx="200" cy="200" r="148" fill="url(#dialGrad)"/>
+      <circle cx="200" cy="200" r="148" fill="none" stroke="#000" stroke-width="1"/>
+
+      <!-- Minute track -->
+      <g id="minuteTicks"></g>
+      <g id="hourIndices"></g>
+
+      <!-- Sub-dial: pomodoro progress (bottom, 6 o'clock) -->
+      <g id="subdialBottom">
+        <circle cx="200" cy="270" r="46" fill="url(#subGrad)" stroke="#0a0a0a" stroke-width="2"/>
+        <g id="subTicksBottom"></g>
+        <text x="200" y="290" text-anchor="middle" font-size="7" fill="#3a3530" font-weight="700" letter-spacing="1.5" font-family="Arial">MINUTES</text>
+        <line id="subHandBottom" x1="200" y1="270" x2="200" y2="234" stroke="var(--racing-red)" stroke-width="2.4" stroke-linecap="round" filter="url(#softShadow)"/>
+        <circle cx="200" cy="270" r="3.5" fill="#0a0a0a"/>
+      </g>
+
+      <!-- Sub-dial: session counter (9 o'clock) -->
+      <g id="subdialLeft">
+        <circle cx="138" cy="200" r="34" fill="url(#subGrad)" stroke="#0a0a0a" stroke-width="2"/>
+        <text x="138" y="192" text-anchor="middle" font-size="6" fill="#3a3530" font-weight="700" letter-spacing="1" font-family="Arial">SESSION</text>
+        <text id="sessionNum" x="138" y="212" text-anchor="middle" font-size="16" fill="#1a1613" font-weight="700" font-family="Arial">1</text>
+      </g>
+
+      <!-- Digital date-style window (3 o'clock) -->
+      <g id="dateWindow">
+        <rect x="248" y="190" width="40" height="20" rx="2" fill="#0d0d0e" stroke="#3d4045" stroke-width="1.5"/>
+        <text id="miniDigits" x="268" y="204" text-anchor="middle" font-size="11" fill="var(--ivory)" font-family="Courier New, monospace" font-weight="700">25:00</text>
+      </g>
+
+      <!-- Logo text (generic, not branded) -->
+      <text x="200" y="120" text-anchor="middle" font-size="12" fill="var(--ivory)" font-family="Georgia, serif" letter-spacing="3" opacity="0.85">FOCUS CHRONO</text>
+      <text x="200" y="132" text-anchor="middle" font-size="6.5" fill="var(--steel-mid)" font-family="Arial" letter-spacing="2">AUTOMATIC · 25</text>
+      <text x="200" y="335" text-anchor="middle" font-size="6" fill="var(--steel-mid)" font-family="Arial" letter-spacing="1.5" opacity="0.7">POMODORO EDITION</text>
+
+      <!-- Main hands: hour, minute, sweeping second -->
+      <line id="hourHand" x1="200" y1="200" x2="200" y2="130" stroke="url(#handGrad)" stroke-width="7" stroke-linecap="round" filter="url(#softShadow)"/>
+      <line id="minHand" x1="200" y1="200" x2="200" y2="90" stroke="url(#handGrad)" stroke-width="5" stroke-linecap="round" filter="url(#softShadow)"/>
+      <line id="secHand" x1="200" y1="222" x2="200" y2="75" stroke="var(--racing-red)" stroke-width="1.6" stroke-linecap="round" filter="url(#softShadow)"/>
+      <circle cx="200" cy="200" r="7" fill="#161616" stroke="#3d3d3d" stroke-width="1"/>
+      <circle cx="200" cy="200" r="2.5" fill="var(--racing-red)"/>
+
+      <!-- crystal glare -->
+      <ellipse cx="150" cy="120" rx="90" ry="50" fill="rgba(255,255,255,0.05)" transform="rotate(-25 150 120)"/>
+    </svg>
+
+    <div class="crown"></div>
+    <div class="pusher top" id="pusherStart" title="Start / Pause"></div>
+    <div class="pusher bottom" id="pusherReset" title="Reset"></div>
+  </div>
+
+  <div id="readout">
+    <div id="digitalTime">25:00</div>
+    <div id="stateLabel" class="idle">READY</div>
+    <div id="sessionDots">
+      <div class="dot" data-i="0"></div>
+      <div class="dot" data-i="1"></div>
+      <div class="dot" data-i="2"></div>
+      <div class="dot" data-i="3"></div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <button class="ctrlBtn primary" id="btnStartStop">Start</button>
+    <button class="ctrlBtn" id="btnReset">Reset</button>
+    <button class="ctrlBtn" id="btnSkip">Skip</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const NS = "http://www.w3.org/2000/svg";
+  const bezelTicks = document.getElementById('bezelTicks');
+  const bezelNumerals = document.getElementById('bezelNumerals');
+  const minuteTicks = document.getElementById('minuteTicks');
+  const hourIndices = document.getElementById('hourIndices');
+  const subTicksBottom = document.getElementById('subTicksBottom');
+
+  function polar(cx, cy, r, deg){
+    const rad = (deg - 90) * Math.PI / 180;
+    return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+  }
+  function line(x1,y1,x2,y2,stroke,width,cap){
+    const el = document.createElementNS(NS,'line');
+    el.setAttribute('x1',x1); el.setAttribute('y1',y1);
+    el.setAttribute('x2',x2); el.setAttribute('y2',y2);
+    el.setAttribute('stroke',stroke); el.setAttribute('stroke-width',width);
+    if(cap) el.setAttribute('stroke-linecap',cap);
+    return el;
+  }
+  function text(x,y,str,size,fill,anchor,weight,family){
+    const el = document.createElementNS(NS,'text');
+    el.setAttribute('x',x); el.setAttribute('y',y);
+    el.setAttribute('font-size',size); el.setAttribute('fill',fill);
+    el.setAttribute('text-anchor',anchor||'middle');
+    el.setAttribute('font-weight',weight||'600');
+    el.setAttribute('font-family',family||'Arial');
+    el.textContent = str;
+    return el;
+  }
+
+  // Bezel ticks (60 minute-track style, every 5deg small, every 30deg (5min) larger)
+  for(let i=0;i<60;i++){
+    const deg = i*6;
+    const isMajor = i % 5 === 0;
+    const outerR = 178, innerR = isMajor ? 168 : 172;
+    const [x1,y1] = polar(200,200,outerR,deg);
+    const [x2,y2] = polar(200,200,innerR,deg);
+    bezelTicks.appendChild(line(x1,y1,x2,y2, isMajor ? '#e7e0cf' : '#8a8578', isMajor?1.6:0.8));
+  }
+  // Bezel numerals every 10 (like a tachymeter-esque minute scale)
+  const bezelNums = [10,20,30,40,50,60];
+  bezelNums.forEach((n)=>{
+    const deg = (n/60)*360;
+    const [x,y] = polar(200,200,160,deg);
+    const t = text(x,y+3,n,10,'#e7e0cf','middle','700');
+    bezelNumerals.appendChild(t);
+  });
+
+  // Minute track on dial + hour indices
+  for(let i=0;i<60;i++){
+    const deg = i*6;
+    if(i%5===0) continue; // skip where hour index sits
+    const [x1,y1] = polar(200,200,144,deg);
+    const [x2,y2] = polar(200,200,139,deg);
+    minuteTicks.appendChild(line(x1,y1,x2,y2,'#4a4a4a',1));
+  }
+  for(let h=0; h<12; h++){
+    const deg = h*30;
+    // skip 6 and 9 o'clock zones (sub-dials live there); skip 3 partially for date window
+    if(h===6){ continue; }
+    const outer = 140, len = (h===12%12)?18:16;
+    const [x1,y1] = polar(200,200,outer,deg);
+    const [x2,y2] = polar(200,200,outer-20,deg);
+    const idx = line(x1,y1,x2,y2, h===0 ? '#f2ede1' : '#dcd3b8', h===0?6:5, 'round');
+    hourIndices.appendChild(idx);
+  }
+
+  // Sub-dial bottom ticks (0-30 minute scale for pomodoro, since max session 25)
+  for(let i=0;i<=30;i++){
+    const deg = (i/30)*360;
+    const isMajor = i % 5 === 0;
+    const [x1,y1] = polar(200,270,46,deg);
+    const [x2,y2] = polar(200,270, isMajor?38:41,deg);
+    subTicksBottom.appendChild(line(x1,y1,x2,y2, isMajor?'#2a241d':'#8a8065', isMajor?1.4:0.7));
+  }
+  [0,5,10,15,20,25,30].forEach(n=>{
+    const deg=(n/30)*360;
+    const [x,y]=polar(200,270,30,deg);
+    const label = n===30?0:n;
+    subdialLabel(x,y+2.5,label);
+  });
+  function subdialLabel(x,y,n){
+    subTicksBottom.appendChild(text(x,y,n,6.5,'#2a241d','middle','700'));
+  }
+
+  // ===== Real time hands (hour/min sweeping-second) =====
+  const hourHand = document.getElementById('hourHand');
+  const minHand = document.getElementById('minHand');
+  const secHand = document.getElementById('secHand');
+
+  function updateRealTime(){
+    const now = new Date();
+    const ms = now.getMilliseconds();
+    const s = now.getSeconds() + ms/1000;
+    const m = now.getMinutes() + s/60;
+    const h = (now.getHours()%12) + m/60;
+
+    const secDeg = s*6;
+    const minDeg = m*6;
+    const hourDeg = h*30;
+
+    setHand(secHand, 200,200, 75, 222, secDeg, true);
+    setHand(minHand, 200,200, 90, secDeg?undefined:undefined, minDeg);
+    setHand(hourHand,200,200, 130, undefined, hourDeg);
+  }
+  function setHand(el, cx, cy, len, tailLen, deg){
+    const [x2,y2] = polar(cx,cy,len,deg);
+    el.setAttribute('x2',x2); el.setAttribute('y2',y2);
+    if(tailLen){
+      const [x1,y1] = polar(cx,cy,-16,deg); // small counterweight tail
+      el.setAttribute('x1', 200 - (x1-200)*0 + cx - cx); // keep simple: tail fixed offset
+    }
+  }
+  // simpler tail handling for second hand counterbalance
+  function setSecondHand(deg){
+    const [tipX,tipY] = polar(200,200,168,deg);
+    const [tailX,tailY] = polar(200,200,-24,deg);
+    secHand.setAttribute('x1',tailX); secHand.setAttribute('y1',tailY);
+    secHand.setAttribute('x2',tipX); secHand.setAttribute('y2',tipY);
+  }
+  function setMainHand(el,len,deg){
+    const [x2,y2] = polar(200,200,len,deg);
+    el.setAttribute('x2',x2); el.setAttribute('y2',y2);
+  }
+
+  function tickClock(){
+    const now = new Date();
+    const ms = now.getMilliseconds();
+    const s = now.getSeconds() + ms/1000;
+    const m = now.getMinutes() + s/60;
+    const h = (now.getHours()%12) + m/60;
+    setSecondHand(s*6);
+    setMainHand(minHand, 118, m*6);
+    setMainHand(hourHand, 82, h*30);
+    requestAnimationFrame(tickClock);
+  }
+  requestAnimationFrame(tickClock);
+
+  // ===== Pomodoro logic =====
+  const FOCUS_SEC = 25*60;
+  const BREAK_SEC = 5*60;
+  const LONG_BREAK_SEC = 15*60;
+
+  let mode = 'idle'; // idle | focus | break
+  let remaining = FOCUS_SEC;
+  let running = false;
+  let sessionIndex = 0; // 0..3 within cycle of 4
+  let lastTick = null;
+  let rafId = null;
+
+  const digitalTime = document.getElementById('digitalTime');
+  const miniDigits = document.getElementById('miniDigits');
+  const stateLabel = document.getElementById('stateLabel');
+  const subHandBottom = document.getElementById('subHandBottom');
+  const sessionNum = document.getElementById('sessionNum');
+  const dots = document.querySelectorAll('.dot');
+  const btnStartStop = document.getElementById('btnStartStop');
+  const btnReset = document.getElementById('btnReset');
+  const btnSkip = document.getElementById('btnSkip');
+  const pusherStart = document.getElementById('pusherStart');
+  const pusherReset = document.getElementById('pusherReset');
+
+  function fmt(sec){
+    const m = Math.floor(sec/60);
+    const s = Math.floor(sec%60);
+    return String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+  }
+
+  function totalForMode(){
+    if(mode==='focus') return FOCUS_SEC;
+    if(mode==='break') return (sessionIndex===3) ? LONG_BREAK_SEC : BREAK_SEC;
+    return FOCUS_SEC;
+  }
+
+  function render(){
+    digitalTime.textContent = fmt(remaining);
+    miniDigits.textContent = fmt(remaining);
+    sessionNum.textContent = sessionIndex+1;
+
+    stateLabel.classList.remove('focus','break','idle');
+    if(mode==='focus'){ stateLabel.textContent = running ? 'FOCUS' : 'FOCUS · PAUSED'; stateLabel.classList.add('focus'); }
+    else if(mode==='break'){ stateLabel.textContent = running ? 'BREAK' : 'BREAK · PAUSED'; stateLabel.classList.add('break'); }
+    else { stateLabel.textContent = 'READY'; stateLabel.classList.add('idle'); }
+
+    dots.forEach((d,i)=>{
+      d.classList.toggle('filled', i < sessionIndex || (i===sessionIndex && mode==='break'));
+    });
+
+    // sub-dial hand sweeps a 30-scale showing minutes remaining (fractional for smooth sweep)
+    const total = totalForMode();
+    const minutesRemaining = remaining/60;
+    const scaleMax = 30;
+    const deg = (Math.min(minutesRemaining, scaleMax)/scaleMax)*360;
+    const [x2,y2] = polar(200,270,36,deg);
+    subHandBottom.setAttribute('x2',x2); subHandBottom.setAttribute('y2',y2);
+
+    btnStartStop.textContent = running ? 'Pause' : (mode==='idle' ? 'Start' : 'Resume');
+    btnStartStop.classList.toggle('active', running);
+  }
+
+  function beep(){
+    try{
+      const ctx = new (window.AudioContext||window.webkitAudioContext)();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime+0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+0.5);
+      o.start(); o.stop(ctx.currentTime+0.55);
+      setTimeout(()=>ctx.close(),700);
+    }catch(e){}
+  }
+
+  function completeSegment(){
+    beep();
+    if(mode==='focus'){
+      mode='break';
+      remaining = (sessionIndex===3) ? LONG_BREAK_SEC : BREAK_SEC;
+    } else {
+      sessionIndex = (sessionIndex+1) % 4;
+      mode='focus';
+      remaining = FOCUS_SEC;
+    }
+    render();
+  }
+
+  function loop(ts){
+    if(!running) return;
+    if(lastTick===null) lastTick = ts;
+    const dt = (ts-lastTick)/1000;
+    lastTick = ts;
+    remaining -= dt;
+    if(remaining <= 0){
+      remaining = 0;
+      render();
+      completeSegment();
+    } else {
+      render();
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function start(){
+    if(mode==='idle'){ mode='focus'; remaining = FOCUS_SEC; }
+    running = true;
+    lastTick = null;
+    render();
+    rafId = requestAnimationFrame(loop);
+  }
+  function pause(){
+    running = false;
+    cancelAnimationFrame(rafId);
+    render();
+  }
+  function toggleStartPause(){
+    if(running) pause(); else start();
+  }
+  function reset(){
+    running = false;
+    cancelAnimationFrame(rafId);
+    mode = 'idle';
+    sessionIndex = 0;
+    remaining = FOCUS_SEC;
+    render();
+  }
+  function skip(){
+    remaining = 0;
+    render();
+    completeSegment();
+  }
+
+  function pressFx(el){
+    el.classList.add('pressed');
+    setTimeout(()=>el.classList.remove('pressed'), 140);
+  }
+
+  btnStartStop.addEventListener('click', ()=>{ toggleStartPause(); pressFx(pusherStart); });
+  pusherStart.addEventListener('click', ()=>{ toggleStartPause(); pressFx(pusherStart); });
+  btnReset.addEventListener('click', ()=>{ reset(); pressFx(pusherReset); });
+  pusherReset.addEventListener('click', ()=>{ reset(); pressFx(pusherReset); });
+  btnSkip.addEventListener('click', skip);
+
+  render();
+})();
+</script>
+</body>
+</html>
